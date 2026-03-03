@@ -76,16 +76,17 @@ body::before{content:'';position:fixed;inset:0;pointer-events:none;z-index:0;
 .lb{font-size:8px;color:var(–green)}.eb2{font-size:8px;color:var(–muted)}
 
 /* Factory rows */
-.fr{display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid rgba(255,255,255,.03)}
+.fr{display:flex;align-items:center;gap:8px;padding:9px 0;border-bottom:1px solid rgba(255,255,255,.03);flex-wrap:wrap}
 .fr:last-child{border-bottom:none}
-.fl{flex:1;font-size:12px}.fs{font-size:10px;color:var(–muted);margin-top:2px}
+.fl{flex:1;min-width:100px;font-size:12px}.fs{font-size:10px;color:var(–muted);margin-top:2px}
 .lc{display:flex;align-items:center;gap:5px}
-.lb2{width:22px;height:22px;border-radius:4px;border:1px solid var(–border);background:rgba(255,255,255,.04);color:var(–text);cursor:pointer;font-size:13px;display:flex;align-items:center;justify-content:center;transition:all .15s}
-.lb2:hover{background:rgba(255,255,255,.1)}
+.lb2{width:28px;height:28px;border-radius:4px;border:1px solid var(–border);background:rgba(255,255,255,.04);color:var(–text);cursor:pointer;font-size:16px;display:flex;align-items:center;justify-content:center;transition:all .15s;-webkit-tap-highlight-color:transparent}
+.lb2:active{background:rgba(255,255,255,.2)}
 .ln{font-family:‘Orbitron’,sans-serif;font-size:12px;font-weight:700;width:32px;text-align:center;color:var(–gold)}
-.wbs{display:flex;gap:3px}
-.wb{width:20px;height:20px;border-radius:3px;border:1px solid var(–border);background:transparent;color:var(–muted);font-size:10px;cursor:pointer;transition:all .15s;display:flex;align-items:center;justify-content:center;font-family:‘JetBrains Mono’}
+.wbs{display:flex;gap:4px}
+.wb{width:28px;height:28px;border-radius:3px;border:1px solid var(–border);background:transparent;color:var(–muted);font-size:12px;cursor:pointer;transition:all .15s;display:flex;align-items:center;justify-content:center;font-family:‘JetBrains Mono’;-webkit-tap-highlight-color:transparent}
 .wb.on{background:rgba(255,69,32,.2);border-color:rgba(255,69,32,.5);color:var(–fire);font-weight:700}
+.wb:active{opacity:.6}
 
 /* Result panel */
 .rpanel{background:var(–panel2);border:1px solid var(–border);border-radius:10px;padding:20px;position:sticky;top:14px;overflow:hidden}
@@ -98,12 +99,12 @@ body::before{content:'';position:fixed;inset:0;pointer-events:none;z-index:0;
 .rr:last-child{border-bottom:none}.rl{color:var(–muted)}.rv{font-weight:600}
 
 /* Toggle */
-.tr2{display:flex;align-items:center;justify-content:space-between;padding:9px 0;border-bottom:1px solid rgba(255,255,255,.03);font-size:12px;cursor:pointer;user-select:none}
+.tr2{display:flex;align-items:center;justify-content:space-between;padding:13px 0;border-bottom:1px solid rgba(255,255,255,.03);font-size:13px;cursor:pointer;user-select:none;-webkit-tap-highlight-color:transparent}
 .tr2:last-child{border-bottom:none}
-.tog{width:34px;height:18px;border-radius:9px;background:rgba(255,255,255,.07);border:1px solid var(–border);position:relative;transition:background .2s;cursor:pointer;flex-shrink:0}
+.tog{width:44px;height:26px;border-radius:13px;background:rgba(255,255,255,.07);border:1px solid var(–border);position:relative;transition:background .2s;cursor:pointer;flex-shrink:0;-webkit-tap-highlight-color:transparent}
 .tog.on{background:rgba(255,69,32,.35);border-color:rgba(255,69,32,.5)}
-.tog::after{content:’’;position:absolute;width:12px;height:12px;border-radius:50%;background:var(–muted);top:2px;left:2px;transition:all .2s}
-.tog.on::after{left:18px;background:var(–fire)}
+.tog::after{content:’’;position:absolute;width:18px;height:18px;border-radius:50%;background:var(–muted);top:3px;left:3px;transition:all .2s}
+.tog.on::after{left:23px;background:var(–fire)}
 
 /* Energy */
 .ew{height:7px;background:rgba(255,255,255,.05);border-radius:4px;overflow:hidden;margin:7px 0}
@@ -339,8 +340,19 @@ let loading = false;
 
 // ═══════════════════════════════════════════════════════════
 // FETCH — GeckoTerminal
-// Strategy: fetch each token's pools via token address endpoint
+// Strategy:
+// 1. Get COIN/USD from known pool
+// 2. Scan top Ronin pools by tx count (CW dominates) → match by token address
+// 3. Fallback: fetch per-token pools endpoint
+// 4. Fill remaining with Steel-anchored estimates
 // ═══════════════════════════════════════════════════════════
+
+// Build a lookup map: tokenAddr.toLowerCase() -> token
+const addrMap = {};
+TOKENS.forEach(t => { if (t.addr) addrMap[t.addr.toLowerCase()] = t; });
+// Also add COIN address
+addrMap[COIN_ADDR.toLowerCase()] = {sym:'COIN', name:'Coin'};
+
 async function fetchAll() {
   if (loading) return;
   loading = true;
@@ -359,24 +371,35 @@ async function fetchAll() {
     }
   } catch(e) {}
 
-  // 2. Fetch all tokens in parallel (batched to avoid rate limits)
-  const tokensWithAddr = TOKENS.filter(t => t.addr);
-  const batchSize = 5;
-  for (let i = 0; i < tokensWithAddr.length; i += batchSize) {
-    const batch = tokensWithAddr.slice(i, i + batchSize);
-    await Promise.all(batch.map(t => fetchTokenPrice(t)));
-    if (i + batchSize < tokensWithAddr.length) {
-      await sleep(300); // small delay to respect rate limits
-    }
+  // 2. Scan top Ronin pools (sorted by tx count — CW dominates Ronin)
+  for (let page = 1; page <= 5; page++) {
+    try {
+      const r = await fetch(`${GT}/networks/ronin/pools?page=${page}&sort=h24_tx_count_desc`, {headers:GH});
+      if (!r.ok) break;
+      const pools = (await r.json()).data || [];
+      if (!pools.length) break;
+      for (const pool of pools) {
+        extractPriceFromPool(pool);
+      }
+    } catch(e) {}
+    await sleep(200);
   }
 
-  // 3. Fill missing
+  // 3. For tokens still missing, fetch their own pools endpoint
+  const missing = TOKENS.filter(t => t.addr && !prices[t.sym]);
+  for (let i = 0; i < missing.length; i += 4) {
+    const batch = missing.slice(i, i + 4);
+    await Promise.all(batch.map(t => fetchTokenPools(t)));
+    if (i + 4 < missing.length) await sleep(300);
+  }
+
+  // 4. Fill remaining with estimates
   fillMissing();
 
-  const liveN = Object.values(prices).filter(p => p.live).length;
+  const liveN = Object.values(prices).filter(p => p && p.live).length;
   setStatus(liveN > 0 ? 'live' : 'err', `${liveN}/${TOKENS.length} en vivo`);
-  document.getElementById('tsLbl').textContent =
-    `${new Date().toLocaleTimeString('es-ES')} · COIN=$${coinUsd.toFixed(6)}`;
+  const tsEl = document.getElementById('tsLbl');
+  if (tsEl) tsEl.textContent = `${new Date().toLocaleTimeString('es-ES')} · COIN=$${coinUsd.toFixed(6)}`;
 
   renderAll();
   loading = false;
@@ -384,7 +407,51 @@ async function fetchAll() {
   btn.innerHTML = '↻ Actualizar';
 }
 
-async function fetchTokenPrice(token) {
+function extractPriceFromPool(pool) {
+  const a = pool.attributes;
+  if (!a) return;
+
+  const baseId  = pool.relationships?.base_token?.data?.id  || '';
+  const quoteId = pool.relationships?.quote_token?.data?.id || '';
+  const baseAddr  = baseId.split('_')[1]?.toLowerCase()  || '';
+  const quoteAddr = quoteId.split('_')[1]?.toLowerCase() || '';
+  const coinAddrLow = COIN_ADDR.toLowerCase();
+
+  // Case A: base=resource, quote=COIN
+  if (quoteAddr === coinAddrLow && addrMap[baseAddr] && addrMap[baseAddr].sym !== 'COIN') {
+    const tok = addrMap[baseAddr];
+    if (prices[tok.sym]?.live) return; // already have live price
+    const pc = parseFloat(a.base_token_price_quote_token) || 0;
+    if (pc > 0) {
+      prices[tok.sym] = {
+        priceCoin: pc,
+        priceUsd: parseFloat(a.base_token_price_usd) || pc * coinUsd,
+        change24h: parseFloat(a.price_change_percentage?.h24) || 0,
+        vol24h: parseFloat(a.volume_usd?.h24) || 0,
+        liq: parseFloat(a.reserve_in_usd) || 0,
+        live: true
+      };
+    }
+  }
+  // Case B: base=COIN, quote=resource
+  else if (baseAddr === coinAddrLow && addrMap[quoteAddr] && addrMap[quoteAddr].sym !== 'COIN') {
+    const tok = addrMap[quoteAddr];
+    if (prices[tok.sym]?.live) return;
+    const coinPerRes = parseFloat(a.base_token_price_quote_token) || 0; // COIN per 1 resource
+    if (coinPerRes > 0) {
+      prices[tok.sym] = {
+        priceCoin: 1 / coinPerRes,
+        priceUsd: parseFloat(a.quote_token_price_usd) || (1/coinPerRes) * coinUsd,
+        change24h: parseFloat(a.price_change_percentage?.h24) || 0,
+        vol24h: parseFloat(a.volume_usd?.h24) || 0,
+        liq: parseFloat(a.reserve_in_usd) || 0,
+        live: true
+      };
+    }
+  }
+}
+
+async function fetchTokenPools(token) {
   try {
     const addr = token.addr.toLowerCase();
     const r = await fetch(
@@ -393,38 +460,11 @@ async function fetchTokenPrice(token) {
     );
     if (!r.ok) return;
     const pools = (await r.json()).data || [];
-
-    // Find the best pool vs COIN (highest liquidity)
     for (const pool of pools) {
-      const a = pool.attributes;
-      const pname = (a?.name || '').toUpperCase();
-      // We want Resource/COIN or COIN/Resource pairs
-      if (!pname.includes('COIN')) continue;
-
-      // Determine which token is the resource (base or quote)
-      const baseAddr = pool.relationships?.base_token?.data?.id?.split('_')[1]?.toLowerCase();
-      const isBase   = baseAddr === addr;
-
-      let priceCoin;
-      if (isBase) {
-        priceCoin = parseFloat(a.base_token_price_quote_token) || 0;
-      } else {
-        // resource is quote token, price = 1 / base_token_price_quote_token
-        const inv = parseFloat(a.base_token_price_quote_token) || 0;
-        priceCoin = inv > 0 ? 1 / inv : 0;
-      }
-
-      const priceUsd  = parseFloat(isBase ? a.base_token_price_usd : a.quote_token_price_usd) || priceCoin * coinUsd;
-      const change24h = parseFloat(a.price_change_percentage?.h24) || 0;
-      const vol24h    = parseFloat(a.volume_usd?.h24) || 0;
-      const liq       = parseFloat(a.reserve_in_usd) || 0;
-
-      if (priceCoin > 0) {
-        prices[token.sym] = {priceCoin, priceUsd, change24h, vol24h, liq, live:true};
-        return;
-      }
+      extractPriceFromPool(pool);
+      if (prices[token.sym]?.live) return;
     }
-  } catch(e) { /* silent */ }
+  } catch(e) {}
 }
 
 function fillMissing() {
