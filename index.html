@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Craft World — Calculadora Live</title>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=JetBrains+Mono:wght@300;400;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#07070e;--panel:#0d0d1a;--panel2:#111120;--border:rgba(255,255,255,.07);
+  --fire:#ff4520;--water:#00c4e8;--earth:#5cbf6a;--gold:#f5c518;
+  --purple:#a78bfa;--text:#dde2f0;--muted:#4e4e6e;--red:#f87171;--green:#4ade80;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:var(--bg);color:var(--text);font-family:'JetBrains Mono',monospace;min-height:100vh;overflow-x:hidden}
+body::before{content:'';position:fixed;inset:0;pointer-events:none;z-index:0;
+  background-image:linear-gradient(rgba(255,69,32,.02) 1px,transparent 1px),linear-gradient(90deg,rgba(255,69,32,.02) 1px,transparent 1px);
+  background-size:48px 48px}
+.wrap{max-width:1280px;margin:0 auto;padding:24px 16px 80px;position:relative;z-index:1}
+
+/* Header */
+.hdr{display:flex;align-items:center;justify-content:space-between;margin-bottom:20px;gap:12px;flex-wrap:wrap}
+.logo{font-family:‘Orbitron’,sans-serif;font-size:17px;font-weight:900;letter-spacing:3px}
+.logo em{color:var(–fire);font-style:normal}
+.hdr-r{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.status{display:flex;align-items:center;gap:7px;font-size:11px;color:var(–muted)}
+.dot{width:7px;height:7px;border-radius:50%;background:var(–muted);flex-shrink:0}
+.dot.live{background:var(–green);box-shadow:0 0 6px var(–green);animation:blink 2s infinite}
+.dot.err{background:var(–red)}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
+.btn{font-family:‘JetBrains Mono’,monospace;font-size:11px;letter-spacing:1px;padding:7px 14px;border-radius:6px;cursor:pointer;transition:all .15s;text-transform:uppercase;border:1px solid}
+.btn-f{background:rgba(255,69,32,.1);border-color:rgba(255,69,32,.35);color:var(–fire)}
+.btn-f:hover{background:rgba(255,69,32,.2)}.btn-f:disabled{opacity:.4;cursor:not-allowed}
+.spin{display:inline-block;animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* Ticker */
+.ticker{background:var(–panel);border:1px solid var(–border);border-radius:8px;height:38px;overflow:hidden;display:flex;align-items:center;margin-bottom:18px;position:relative}
+.ticker::before,.ticker::after{content:’’;position:absolute;top:0;bottom:0;width:48px;z-index:2}
+.ticker::before{left:0;background:linear-gradient(90deg,var(–panel),transparent)}
+.ticker::after{right:0;background:linear-gradient(-90deg,var(–panel),transparent)}
+ttrack{display:flex;gap:32px;animation:mq 80s linear infinite;white-space:nowrap;padding:0 24px}
+@keyframes mq{0%{transform:translateX(0)}100%{transform:translateX(-50%)}}
+.tick{display:flex;align-items:center;gap:6px;font-size:11px}
+.tn{color:var(–muted)}.tv{font-weight:600}
+.up{color:var(–green)}.dn{color:var(–red)}.nc{color:var(–muted)}
+
+/* Tabs */
+.tabs{display:flex;gap:4px;margin-bottom:16px;background:var(–panel);border:1px solid var(–border);border-radius:8px;padding:5px;overflow-x:auto}
+.tab{flex:1;min-width:80px;padding:7px 12px;background:transparent;border:none;color:var(–muted);font-family:‘JetBrains Mono’,monospace;font-size:10px;letter-spacing:1px;text-transform:uppercase;cursor:pointer;border-radius:5px;transition:all .2s;white-space:nowrap}
+.tab:hover{color:var(–text);background:rgba(255,255,255,.04)}
+.tab.active{background:rgba(255,69,32,.15);color:var(–fire);border:1px solid rgba(255,69,32,.3)}
+.tabcontent{display:none}.tabcontent.active{display:block}
+
+/* Grid */
+.g2{display:grid;grid-template-columns:1fr 360px;gap:14px;align-items:start}
+@media(max-width:860px){.g2{grid-template-columns:1fr}}
+
+/* Card */
+.card{background:var(–panel);border:1px solid var(–border);border-radius:10px;padding:18px;margin-bottom:14px;position:relative;overflow:hidden}
+.card::before{content:’’;position:absolute;top:0;left:0;right:0;height:1px;background:linear-gradient(90deg,var(–fire),transparent 55%)}
+.card.b::before{background:linear-gradient(90deg,var(–water),transparent 55%)}
+.card.g::before{background:linear-gradient(90deg,var(–earth),transparent 55%)}
+.card.y::before{background:linear-gradient(90deg,var(–gold),transparent 55%)}
+.card.p::before{background:linear-gradient(90deg,var(–purple),transparent 55%)}
+.ctitle{font-family:‘Orbitron’,sans-serif;font-size:10px;letter-spacing:2px;color:var(–muted);text-transform:uppercase;margin-bottom:14px;display:flex;align-items:center;gap:8px}
+
+/* Price table */
+.pt{width:100%;border-collapse:collapse}
+.pt th{font-size:9px;letter-spacing:1.5px;color:var(–muted);text-align:left;padding:6px 8px;border-bottom:1px solid var(–border);font-weight:400;text-transform:uppercase}
+.pt td{padding:9px 8px;font-size:11px;border-bottom:1px solid rgba(255,255,255,.025);vertical-align:middle}
+.pt tr:last-child td{border-bottom:none}.pt tr:hover td{background:rgba(255,255,255,.02)}
+.rn{display:flex;align-items:center;gap:6px;font-weight:600}
+.tb{font-size:8px;padding:2px 4px;border-radius:2px;background:rgba(255,255,255,.05);color:var(–muted)}
+.lb{font-size:8px;color:var(–green)}.eb2{font-size:8px;color:var(–muted)}
+
+/* Factory rows */
+.fr{display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid rgba(255,255,255,.03)}
+.fr:last-child{border-bottom:none}
+.fl{flex:1;font-size:12px}.fs{font-size:10px;color:var(–muted);margin-top:2px}
+.lc{display:flex;align-items:center;gap:5px}
+.lb2{width:22px;height:22px;border-radius:4px;border:1px solid var(–border);background:rgba(255,255,255,.04);color:var(–text);cursor:pointer;font-size:13px;display:flex;align-items:center;justify-content:center;transition:all .15s}
+.lb2:hover{background:rgba(255,255,255,.1)}
+.ln{font-family:‘Orbitron’,sans-serif;font-size:12px;font-weight:700;width:32px;text-align:center;color:var(–gold)}
+.wbs{display:flex;gap:3px}
+.wb{width:20px;height:20px;border-radius:3px;border:1px solid var(–border);background:transparent;color:var(–muted);font-size:10px;cursor:pointer;transition:all .15s;display:flex;align-items:center;justify-content:center;font-family:‘JetBrains Mono’}
+.wb.on{background:rgba(255,69,32,.2);border-color:rgba(255,69,32,.5);color:var(–fire);font-weight:700}
+
+/* Result panel */
+.rpanel{background:var(–panel2);border:1px solid var(–border);border-radius:10px;padding:20px;position:sticky;top:14px;overflow:hidden}
+.rpanel::before{content:’’;position:absolute;top:0;left:0;right:0;height:1px;background:linear-gradient(90deg,var(–gold),transparent 60%)}
+.bn{font-family:‘Orbitron’,sans-serif;font-size:32px;font-weight:900;color:var(–gold);line-height:1;margin:8px 0 4px}
+.bl{font-size:9px;color:var(–muted);letter-spacing:2px;text-transform:uppercase}
+.bs{font-size:11px;color:var(–muted)}
+.divv{height:1px;background:var(–border);margin:14px 0}
+.rr{display:flex;justify-content:space-between;align-items:center;padding:7px 0;border-bottom:1px solid rgba(255,255,255,.03);font-size:11px}
+.rr:last-child{border-bottom:none}.rl{color:var(–muted)}.rv{font-weight:600}
+
+/* Toggle */
+.tr2{display:flex;align-items:center;justify-content:space-between;padding:9px 0;border-bottom:1px solid rgba(255,255,255,.03);font-size:12px;cursor:pointer;user-select:none}
+/* additional CSS goes here */
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="hdr">
+    <div class="logo">Craft World</div>
+    <div class="hdr-r">
+      <div class="status">
+        <div class="dot live"></div>
+        <div class="text">Live</div>
+      </div>
+      <button class="btn btn-f">Start</button>
+    </div>
+  </header>
+  <!-- Additional HTML content goes here -->
+</div>
+</body>
+</html>
